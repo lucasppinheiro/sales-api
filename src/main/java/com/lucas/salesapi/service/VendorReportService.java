@@ -31,6 +31,7 @@ public class VendorReportService {
         return saleRepository.summarizeByPeriod(startDate, endDate)
             .stream()
             .map(summary -> new VendorSalesSummaryResponse(
+                summary.getSellerId(),
                 summary.getSellerName(),
                 summary.getTotalSales(),
                 calculateDailyAverage(summary.getTotalSales(), daysInPeriod)

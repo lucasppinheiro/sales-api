@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,6 +50,21 @@ class VendorControllerIntegrationTest {
             .andExpect(jsonPath("$[1].sellerName").value("Lucas"))
             .andExpect(jsonPath("$[1].totalSales").value(150.00))
             .andExpect(jsonPath("$[1].dailyAverageSales").value(50.00));
+    }
+
+    @Test
+    void shouldGroupSalesBySellerIdUsingMostRecentName() throws Exception {
+        saleRepository.save(new Sale(LocalDate.of(2026, 3, 1), new BigDecimal("100.00"), 1L, "Lucas"));
+        saleRepository.save(new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("50.00"), 1L, "Lucas Silva"));
+
+        mockMvc.perform(get("/api/v1/vendors/summary")
+                .param("startDate", "2026-03-01")
+                .param("endDate", "2026-03-03"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].sellerId").value(1))
+            .andExpect(jsonPath("$[0].sellerName").value("Lucas Silva"))
+            .andExpect(jsonPath("$[0].totalSales").value(150.00));
     }
 
     @Test

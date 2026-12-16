@@ -11,12 +11,14 @@ import org.springframework.data.repository.query.Param;
 public interface SaleRepository extends JpaRepository<Sale, Long> {
 
     @Query("select s.sellerId as sellerId, "
-        + "s.sellerName as sellerName, "
+        + "latest.sellerName as sellerName, "
         + "coalesce(sum(s.value), 0) as totalSales "
         + "from Sale s "
+        + "join Sale latest on latest.id = "
+        + "(select max(other.id) from Sale other where other.sellerId = s.sellerId) "
         + "where s.saleDate between :startDate and :endDate "
-        + "group by s.sellerId, s.sellerName "
-        + "order by sum(s.value) desc")
+        + "group by s.sellerId, latest.sellerName "
+        + "order by sum(s.value) desc, s.sellerId")
     List<VendorSalesSummaryProjection> summarizeByPeriod(@Param("startDate") LocalDate startDate,
                                                          @Param("endDate") LocalDate endDate);
 
