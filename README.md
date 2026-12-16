@@ -16,6 +16,7 @@ API REST para registro de vendas e consolidação do desempenho de vendedores em
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | `POST` | `/api/v1/sales` | Registra uma venda |
+| `GET` | `/api/v1/sales/{id}` | Consulta uma venda |
 | `GET` | `/api/v1/vendors/summary?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` | Consolida vendas por vendedor |
 | `GET` | `/actuator/health` | Verifica a saúde da aplicação |
 

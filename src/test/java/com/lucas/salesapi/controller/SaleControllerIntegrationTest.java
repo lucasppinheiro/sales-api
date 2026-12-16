@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -67,5 +68,36 @@ class SaleControllerIntegrationTest {
                 .content(payload))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.details", hasSize(4)));
+    }
+
+    @Test
+    void shouldReturnCreatedSaleFromLocationHeader() throws Exception {
+        String payload = "{"
+            + "\"saleDate\":\"2024-03-10\","
+            + "\"value\":1200.50,"
+            + "\"sellerId\":10,"
+            + "\"sellerName\":\"Lucas Silva\""
+            + "}";
+
+        String location = mockMvc.perform(post("/api/v1/sales")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getHeader("Location");
+
+        mockMvc.perform(get(location))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.saleDate").value("2024-03-10"))
+            .andExpect(jsonPath("$.value").value(1200.50))
+            .andExpect(jsonPath("$.sellerId").value(10))
+            .andExpect(jsonPath("$.sellerName").value("Lucas Silva"));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenSaleDoesNotExist() throws Exception {
+        mockMvc.perform(get("/api/v1/sales/{id}", 999999))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
     }
 }

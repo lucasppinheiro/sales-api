@@ -3,6 +3,7 @@ package com.lucas.salesapi.service;
 import com.lucas.salesapi.domain.Sale;
 import com.lucas.salesapi.dto.CreateSaleRequest;
 import com.lucas.salesapi.dto.SaleResponse;
+import com.lucas.salesapi.exception.ResourceNotFoundException;
 import com.lucas.salesapi.repository.SaleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,5 +28,12 @@ public class SaleService {
 
         Sale savedSale = saleRepository.save(sale);
         return SaleResponse.fromEntity(savedSale);
+    }
+
+    @Transactional(readOnly = true)
+    public SaleResponse getSale(Long id) {
+        return saleRepository.findById(id)
+            .map(SaleResponse::fromEntity)
+            .orElseThrow(() -> new ResourceNotFoundException("Venda nao encontrada: " + id));
     }
 }
