@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 public class CreateSaleRequest {
 
@@ -24,6 +25,7 @@ public class CreateSaleRequest {
     private Long sellerId;
 
     @NotBlank(message = "O nome do vendedor deve ser informado.")
+    @Size(max = 120, message = "O nome do vendedor deve possuir no maximo 120 caracteres.")
     private String sellerName;
 
     public LocalDate getSaleDate() {

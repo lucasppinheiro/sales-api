@@ -87,7 +87,7 @@ O comando executa testes unitários e de integração, valida as migrações Fly
 
 - Data obrigatória e não futura.
 - Valor obrigatório, positivo e com no máximo duas casas decimais.
-- Identificador e nome de vendedor obrigatórios.
+- Identificador e nome de vendedor obrigatórios; nome com no máximo 120 caracteres.
 - O resumo agrupa as vendas pelo identificador do vendedor e exibe o nome da última venda registrada.
 - A data final do relatório não pode ser anterior à data inicial.
 - A média diária considera todos os dias do intervalo, inclusive os sem venda.

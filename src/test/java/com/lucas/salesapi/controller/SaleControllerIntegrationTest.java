@@ -100,4 +100,20 @@ class SaleControllerIntegrationTest {
             .andExpect(jsonPath("$.status").value(404))
             .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
     }
+
+    @Test
+    void shouldRejectSellerNameLongerThanColumn() throws Exception {
+        String payload = "{"
+            + "\"saleDate\":\"2024-03-10\","
+            + "\"value\":10.00,"
+            + "\"sellerId\":10,"
+            + "\"sellerName\":\"" + "a".repeat(121) + "\""
+            + "}";
+
+        mockMvc.perform(post("/api/v1/sales")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.details", hasSize(1)));
+    }
 }
