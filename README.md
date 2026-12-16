@@ -1,10 +1,10 @@
 # Sales API
 
-API REST para registro de vendas e consolidação do desempenho de vendedores em um período. O projeto foi evoluído para uma base de portfólio com Java 21, Spring Boot 3, PostgreSQL, Flyway, Docker, OpenAPI e CI.
+API REST para registro de vendas e consolidação do desempenho de vendedores em um período. O projeto foi evoluído para uma base de portfólio com Java 21, Spring Boot 4, PostgreSQL, Flyway, Docker, OpenAPI e CI.
 
 ## Stack
 
-- Java 21 e Spring Boot 3.4
+- Java 21 e Spring Boot 4.2
 - Spring Web, Validation, Data JPA e Actuator
 - PostgreSQL 16 e Flyway
 - OpenAPI 3 / Swagger UI
