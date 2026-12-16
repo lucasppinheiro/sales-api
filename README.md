@@ -8,7 +8,7 @@ API REST para registro de vendas e consolidação do desempenho de vendedores em
 - Spring Web, Validation, Data JPA e Actuator
 - PostgreSQL 16 e Flyway
 - OpenAPI 3 / Swagger UI
-- JUnit 5, MockMvc, Mockito e JaCoCo
+- JUnit, MockMvc, Mockito, Testcontainers e JaCoCo
 - Docker Compose e GitHub Actions
 
 ## Endpoints
@@ -61,7 +61,7 @@ No Windows:
 .\mvnw.cmd spring-boot:run
 ```
 
-O Flyway cria automaticamente a tabela `sales` na inicialização. Em testes, o perfil `test` usa H2 em memória e aplica as mesmas migrações.
+O Flyway cria automaticamente a tabela `sales` na inicialização. Em testes, o perfil `test` usa H2 em memória e aplica as mesmas migrações; com Docker disponível, os testes dos endpoints também rodam em um PostgreSQL 16 criado pelo Testcontainers.
 
 ## Exemplos de uso
 
