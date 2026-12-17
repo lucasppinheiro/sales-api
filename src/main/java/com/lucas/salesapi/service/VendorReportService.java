@@ -1,7 +1,6 @@
 package com.lucas.salesapi.service;
 
 import com.lucas.salesapi.dto.VendorSalesSummaryResponse;
-import com.lucas.salesapi.exception.BusinessException;
 import com.lucas.salesapi.repository.SaleRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,7 +22,7 @@ public class VendorReportService {
 
     @Transactional(readOnly = true)
     public List<VendorSalesSummaryResponse> getSummaryByPeriod(LocalDate startDate, LocalDate endDate) {
-        validatePeriod(startDate, endDate);
+        PeriodValidator.validate(startDate, endDate);
 
         long daysInPeriod = ChronoUnit.DAYS.between(startDate, endDate) + 1;
 
@@ -37,12 +36,6 @@ public class VendorReportService {
                 calculateDailyAverage(summary.getTotalSales(), daysInPeriod)
             ))
             .collect(Collectors.toList());
-    }
-
-    private void validatePeriod(LocalDate startDate, LocalDate endDate) {
-        if (endDate.isBefore(startDate)) {
-            throw new BusinessException("A data final deve ser maior ou igual a data inicial.");
-        }
     }
 
     private BigDecimal calculateDailyAverage(BigDecimal totalSales, long daysInPeriod) {

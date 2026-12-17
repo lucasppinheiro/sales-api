@@ -1,10 +1,13 @@
 package com.lucas.salesapi.controller;
 
 import com.lucas.salesapi.dto.CreateSaleRequest;
+import com.lucas.salesapi.dto.PageResponse;
+import com.lucas.salesapi.dto.SaleFilter;
 import com.lucas.salesapi.dto.SaleResponse;
 import com.lucas.salesapi.exception.ApiErrorResponse;
 import com.lucas.salesapi.service.SaleService;
 import java.net.URI;
+import java.time.LocalDate;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -13,17 +16,21 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/sales")
-@Tag(name = "Vendas", description = "Registro de vendas")
+@Tag(name = "Vendas", description = "Registro e consulta de vendas")
 public class SaleController {
 
     private final SaleService saleService;
@@ -43,6 +50,37 @@ public class SaleController {
         SaleResponse response = saleService.createSale(request);
         URI location = URI.create("/api/v1/sales/" + response.getId());
         return ResponseEntity.created(location).body(response);
+    }
+
+    @GetMapping
+    @Operation(summary = "Lista vendas, da mais recente para a mais antiga",
+        description = "Todos os filtros são opcionais e podem ser combinados.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Página de vendas"),
+        @ApiResponse(responseCode = "400", description = "Filtro ou paginação inválidos",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    })
+    public PageResponse<SaleResponse> listSales(
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        @Parameter(example = "2026-10-01")
+        LocalDate startDate,
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        @Parameter(example = "2026-12-15")
+        LocalDate endDate,
+        @RequestParam(required = false)
+        @Parameter(example = "1")
+        Long sellerId,
+        @RequestParam(defaultValue = "0")
+        @Min(value = 0, message = "A pagina deve ser maior ou igual a zero.")
+        int page,
+        @RequestParam(defaultValue = "20")
+        @Min(value = 1, message = "O tamanho da pagina deve estar entre 1 e 100.")
+        @Max(value = 100, message = "O tamanho da pagina deve estar entre 1 e 100.")
+        int size
+    ) {
+        return saleService.listSales(new SaleFilter(startDate, endDate, sellerId), page, size);
     }
 
     @GetMapping("/{id}")
