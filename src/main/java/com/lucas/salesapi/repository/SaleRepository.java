@@ -19,16 +19,15 @@ public interface SaleRepository extends JpaRepository<Sale, Long>, JpaSpecificat
     @Query("select s from Sale s where s.id = :id")
     Optional<Sale> findByIdForUpdate(@Param("id") Long id);
 
-    @Query("select s.sellerId as sellerId, "
-        + "latest.sellerName as sellerName, "
-        + "coalesce(sum(s.value), 0) as totalSales "
+    @Query("select seller.id as sellerId, "
+        + "seller.name as sellerName, "
+        + "sum(s.value) as totalSales "
         + "from Sale s "
-        + "join Sale latest on latest.id = "
-        + "(select max(other.id) from Sale other where other.sellerId = s.sellerId and other.status = s.status) "
+        + "join s.seller seller "
         + "where s.status = com.lucas.salesapi.domain.SaleStatus.ACTIVE "
         + "and s.saleDate between :startDate and :endDate "
-        + "group by s.sellerId, latest.sellerName "
-        + "order by sum(s.value) desc, s.sellerId")
+        + "group by seller.id, seller.name "
+        + "order by sum(s.value) desc, seller.id")
     List<VendorSalesSummaryProjection> summarizeByPeriod(@Param("startDate") LocalDate startDate,
                                                          @Param("endDate") LocalDate endDate);
 

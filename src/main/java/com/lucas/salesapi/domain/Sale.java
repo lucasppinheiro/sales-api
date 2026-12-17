@@ -6,9 +6,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -27,11 +30,9 @@ public class Sale {
     @Column(name = "sale_value", nullable = false, precision = 15, scale = 2)
     private BigDecimal value;
 
-    @Column(name = "seller_id", nullable = false)
-    private Long sellerId;
-
-    @Column(name = "seller_name", nullable = false, length = 120)
-    private String sellerName;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "seller_id", nullable = false)
+    private Seller seller;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -41,18 +42,16 @@ public class Sale {
     protected Sale() {
     }
 
-    public Sale(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+    public Sale(LocalDate saleDate, BigDecimal value, Seller seller) {
         this.saleDate = saleDate;
         this.value = value;
-        this.sellerId = sellerId;
-        this.sellerName = sellerName;
+        this.seller = seller;
     }
 
-    public void correct(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+    public void correct(LocalDate saleDate, BigDecimal value, Seller seller) {
         this.saleDate = saleDate;
         this.value = value;
-        this.sellerId = sellerId;
-        this.sellerName = sellerName;
+        this.seller = seller;
     }
 
     public void cancel() {
@@ -63,12 +62,11 @@ public class Sale {
         return status == SaleStatus.CANCELLED;
     }
 
-    public boolean hasSameData(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+    public boolean hasSameData(LocalDate saleDate, BigDecimal value, Seller seller) {
         // compareTo ignora a escala: 10.0 e 10.00 são o mesmo valor.
         return this.saleDate.equals(saleDate)
             && this.value.compareTo(value) == 0
-            && this.sellerId.equals(sellerId)
-            && this.sellerName.equals(sellerName);
+            && this.seller.getId().equals(seller.getId());
     }
 
     public Long getId() {
@@ -83,12 +81,8 @@ public class Sale {
         return value;
     }
 
-    public Long getSellerId() {
-        return sellerId;
-    }
-
-    public String getSellerName() {
-        return sellerName;
+    public Seller getSeller() {
+        return seller;
     }
 
     public SaleStatus getStatus() {

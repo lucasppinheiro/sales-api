@@ -29,8 +29,8 @@ public class SaleResponse {
             sale.getId(),
             sale.getSaleDate(),
             sale.getValue(),
-            sale.getSellerId(),
-            sale.getSellerName(),
+            sale.getSeller().getId(),
+            sale.getSeller().getName(),
             sale.getStatus()
         );
     }

@@ -2,17 +2,20 @@ package com.lucas.salesapi.service;
 
 import com.lucas.salesapi.domain.Sale;
 import com.lucas.salesapi.domain.SaleHistory;
+import com.lucas.salesapi.domain.Seller;
 import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.dto.PageResponse;
 import com.lucas.salesapi.dto.SaleFilter;
 import com.lucas.salesapi.dto.SaleHistoryResponse;
 import com.lucas.salesapi.dto.SaleRequest;
 import com.lucas.salesapi.dto.SaleResponse;
+import com.lucas.salesapi.exception.BusinessException;
 import com.lucas.salesapi.exception.ConflictException;
 import com.lucas.salesapi.exception.ResourceNotFoundException;
 import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
 import com.lucas.salesapi.repository.SaleSpecifications;
+import com.lucas.salesapi.repository.SellerRepository;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,10 +30,13 @@ public class SaleService {
 
     private final SaleRepository saleRepository;
     private final SaleHistoryRepository saleHistoryRepository;
+    private final SellerRepository sellerRepository;
 
-    public SaleService(SaleRepository saleRepository, SaleHistoryRepository saleHistoryRepository) {
+    public SaleService(SaleRepository saleRepository, SaleHistoryRepository saleHistoryRepository,
+                       SellerRepository sellerRepository) {
         this.saleRepository = saleRepository;
         this.saleHistoryRepository = saleHistoryRepository;
+        this.sellerRepository = sellerRepository;
     }
 
     @Transactional
@@ -38,8 +44,7 @@ public class SaleService {
         Sale sale = new Sale(
             request.getSaleDate(),
             request.getValue(),
-            request.getSellerId(),
-            request.getSellerName().trim()
+            findSeller(request.getSellerId())
         );
 
         Sale savedSale = saleRepository.save(sale);
@@ -49,12 +54,12 @@ public class SaleService {
     @Transactional
     public SaleResponse correctSale(Long id, SaleRequest request) {
         Sale sale = findSaleToChange(id);
-        String sellerName = request.getSellerName().trim();
+        Seller seller = findSeller(request.getSellerId());
 
         // Repetir a mesma correção não muda nada nem cria outro registro no histórico.
-        if (!sale.hasSameData(request.getSaleDate(), request.getValue(), request.getSellerId(), sellerName)) {
+        if (!sale.hasSameData(request.getSaleDate(), request.getValue(), seller)) {
             saleHistoryRepository.save(SaleHistory.beforeCorrection(sale));
-            sale.correct(request.getSaleDate(), request.getValue(), request.getSellerId(), sellerName);
+            sale.correct(request.getSaleDate(), request.getValue(), seller);
         }
         return SaleResponse.fromEntity(sale);
     }
@@ -96,6 +101,12 @@ public class SaleService {
             throw new ConflictException("A venda " + id + " esta cancelada e nao pode ser alterada.");
         }
         return sale;
+    }
+
+    // O vendedor vem no corpo da requisição; se não existe, o pedido é inválido, e não a rota.
+    private Seller findSeller(Long id) {
+        return sellerRepository.findById(id)
+            .orElseThrow(() -> new BusinessException("Vendedor nao encontrado: " + id));
     }
 
     private Sale findSale(Long id) {

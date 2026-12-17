@@ -1,9 +1,12 @@
 package com.lucas.salesapi.controller;
 
 import com.lucas.salesapi.domain.Sale;
+import com.lucas.salesapi.domain.Seller;
 import com.lucas.salesapi.dto.CancelSaleRequest;
+import com.lucas.salesapi.integration.TestDatabase;
 import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
+import com.lucas.salesapi.repository.SellerRepository;
 import com.lucas.salesapi.service.SaleService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -51,25 +55,30 @@ class SaleControllerIntegrationTest {
     private SaleHistoryRepository saleHistoryRepository;
 
     @Autowired
+    private SellerRepository sellerRepository;
+
+    @Autowired
     private SaleService saleService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    private Seller ana;
+    private Seller marina;
+
     @BeforeEach
     void setUp() {
-        saleHistoryRepository.deleteAll();
-        saleRepository.deleteAll();
+        TestDatabase.clear(jdbcTemplate);
+        ana = sellerRepository.save(new Seller("Ana"));
+        marina = sellerRepository.save(new Seller("Marina"));
     }
 
     @Test
     void shouldCreateSaleSuccessfully() throws Exception {
-        String payload = "{"
-            + "\"saleDate\":\"2024-03-10\","
-            + "\"value\":1200.50,"
-            + "\"sellerId\":10,"
-            + "\"sellerName\":\"Lucas Silva\""
-            + "}";
+        String payload = salePayload("2024-03-10", "1200.50", marina);
 
         mockMvc.perform(post("/api/v1/sales")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -79,8 +88,8 @@ class SaleControllerIntegrationTest {
             .andExpect(jsonPath("$.id").isNumber())
             .andExpect(jsonPath("$.saleDate").value("2024-03-10"))
             .andExpect(jsonPath("$.value").value(1200.50))
-            .andExpect(jsonPath("$.sellerId").value(10))
-            .andExpect(jsonPath("$.sellerName").value("Lucas Silva"))
+            .andExpect(jsonPath("$.sellerId").value(marina.getId()))
+            .andExpect(jsonPath("$.sellerName").value("Marina"))
             .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
@@ -88,25 +97,19 @@ class SaleControllerIntegrationTest {
     void shouldRejectInvalidPayload() throws Exception {
         String payload = "{"
             + "\"saleDate\":\"2099-03-20\","
-            + "\"value\":0,"
-            + "\"sellerName\":\"\""
+            + "\"value\":0"
             + "}";
 
         mockMvc.perform(post("/api/v1/sales")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payload))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.details", hasSize(4)));
+            .andExpect(jsonPath("$.details", hasSize(3)));
     }
 
     @Test
     void shouldReturnCreatedSaleFromLocationHeader() throws Exception {
-        String payload = "{"
-            + "\"saleDate\":\"2024-03-10\","
-            + "\"value\":1200.50,"
-            + "\"sellerId\":10,"
-            + "\"sellerName\":\"Lucas Silva\""
-            + "}";
+        String payload = salePayload("2024-03-10", "1200.50", marina);
 
         String location = mockMvc.perform(post("/api/v1/sales")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -118,8 +121,8 @@ class SaleControllerIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.saleDate").value("2024-03-10"))
             .andExpect(jsonPath("$.value").value(1200.50))
-            .andExpect(jsonPath("$.sellerId").value(10))
-            .andExpect(jsonPath("$.sellerName").value("Lucas Silva"));
+            .andExpect(jsonPath("$.sellerId").value(marina.getId()))
+            .andExpect(jsonPath("$.sellerName").value("Marina"));
     }
 
     @Test
@@ -131,26 +134,22 @@ class SaleControllerIntegrationTest {
     }
 
     @Test
-    void shouldRejectSellerNameLongerThanColumn() throws Exception {
-        String payload = "{"
-            + "\"saleDate\":\"2024-03-10\","
-            + "\"value\":10.00,"
-            + "\"sellerId\":10,"
-            + "\"sellerName\":\"" + "a".repeat(121) + "\""
-            + "}";
+    void shouldRejectSaleWithUnknownSeller() throws Exception {
+        String payload = """
+            {"saleDate": "2026-03-01", "value": 10.00, "sellerId": 999999}
+            """;
 
-        mockMvc.perform(post("/api/v1/sales")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(payload))
+        mockMvc.perform(post("/api/v1/sales").contentType(MediaType.APPLICATION_JSON).content(payload))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.details", hasSize(1)));
+            .andExpect(jsonPath("$.message").value("Vendedor nao encontrado: 999999"));
+        assertEquals(0, saleRepository.count());
     }
 
     @Test
     void shouldListSalesFromNewestToOldestInPages() throws Exception {
-        saveSale("2026-03-01", "10.00", 1L);
-        saveSale("2026-03-03", "30.00", 1L);
-        saveSale("2026-03-02", "20.00", 2L);
+        saveSale("2026-03-01", "10.00", ana);
+        saveSale("2026-03-03", "30.00", ana);
+        saveSale("2026-03-02", "20.00", marina);
 
         mockMvc.perform(get("/api/v1/sales").param("size", "2"))
             .andExpect(status().isOk())
@@ -167,8 +166,8 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldListMostRecentlyRegisteredFirstWhenDatesAreEqual() throws Exception {
-        saveSale("2026-03-01", "10.00", 1L);
-        saveSale("2026-03-01", "20.00", 1L);
+        saveSale("2026-03-01", "10.00", ana);
+        saveSale("2026-03-01", "20.00", ana);
 
         mockMvc.perform(get("/api/v1/sales"))
             .andExpect(status().isOk())
@@ -177,10 +176,10 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldFilterSalesByPeriodIncludingBothLimits() throws Exception {
-        saveSale("2026-02-28", "10.00", 1L);
-        saveSale("2026-03-01", "20.00", 1L);
-        saveSale("2026-03-31", "30.00", 1L);
-        saveSale("2026-04-01", "40.00", 1L);
+        saveSale("2026-02-28", "10.00", ana);
+        saveSale("2026-03-01", "20.00", ana);
+        saveSale("2026-03-31", "30.00", ana);
+        saveSale("2026-04-01", "40.00", ana);
 
         mockMvc.perform(get("/api/v1/sales").param("startDate", "2026-03-01").param("endDate", "2026-03-31"))
             .andExpect(status().isOk())
@@ -189,10 +188,10 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldFilterSalesBySeller() throws Exception {
-        saveSale("2026-03-01", "10.00", 1L);
-        saveSale("2026-03-01", "20.00", 2L);
+        saveSale("2026-03-01", "10.00", ana);
+        saveSale("2026-03-01", "20.00", marina);
 
-        mockMvc.perform(get("/api/v1/sales").param("sellerId", "2"))
+        mockMvc.perform(get("/api/v1/sales").param("sellerId", marina.getId().toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.content[*].value", contains(20.00)));
     }
@@ -217,16 +216,16 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldCorrectSale() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-02", "15.50", 2L, " Marina ")))
+                .content(salePayload("2026-03-02", "15.50", marina)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.saleDate").value("2026-03-02"))
             .andExpect(jsonPath("$.value").value(15.50))
-            .andExpect(jsonPath("$.sellerId").value(2))
+            .andExpect(jsonPath("$.sellerId").value(marina.getId()))
             .andExpect(jsonPath("$.sellerName").value("Marina"));
 
         mockMvc.perform(get("/api/v1/sales/{id}", id))
@@ -235,9 +234,9 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldKeepPreviousDataInHistoryWhenSaleIsCorrected() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
-        correctSale(id, salePayload("2026-03-02", "15.50", 2L, "Marina"));
-        correctSale(id, salePayload("2026-03-02", "18.00", 2L, "Marina"));
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
+        correctSale(id, salePayload("2026-03-02", "15.50", marina));
+        correctSale(id, salePayload("2026-03-02", "18.00", marina));
 
         mockMvc.perform(get("/api/v1/sales/{id}/history", id))
             .andExpect(status().isOk())
@@ -246,15 +245,28 @@ class SaleControllerIntegrationTest {
             .andExpect(jsonPath("$[0].changedAt").isNotEmpty())
             .andExpect(jsonPath("$[0].previous.saleDate").value("2026-03-01"))
             .andExpect(jsonPath("$[0].previous.value").value(10.00))
-            .andExpect(jsonPath("$[0].previous.sellerId").value(1))
-            .andExpect(jsonPath("$[0].previous.sellerName").value("Vendedor 1"))
+            .andExpect(jsonPath("$[0].previous.sellerId").value(ana.getId()))
+            .andExpect(jsonPath("$[0].previous.sellerName").value("Ana"))
             .andExpect(jsonPath("$[1].previous.value").value(15.50));
     }
 
     @Test
+    void shouldKeepSellerNameFromThatTimeInHistory() throws Exception {
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
+        correctSale(id, salePayload("2026-03-01", "15.50", ana));
+        ana.rename("Ana Ribeiro");
+        sellerRepository.save(ana);
+
+        mockMvc.perform(get("/api/v1/sales/{id}", id))
+            .andExpect(jsonPath("$.sellerName").value("Ana Ribeiro"));
+        mockMvc.perform(get("/api/v1/sales/{id}/history", id))
+            .andExpect(jsonPath("$[0].previous.sellerName").value("Ana"));
+    }
+
+    @Test
     void shouldNotRecordHistoryWhenCorrectionChangesNothing() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
-        correctSale(id, salePayload("2026-03-01", "10.0", 1L, "Vendedor 1"));
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
+        correctSale(id, salePayload("2026-03-01", "10.0", ana));
 
         mockMvc.perform(get("/api/v1/sales/{id}/history", id))
             .andExpect(status().isOk())
@@ -263,11 +275,11 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldRejectCorrectionWithInvalidData() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "-1.00", 1L, "Vendedor 1")))
+                .content(salePayload("2026-03-01", "-1.00", ana)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.details", hasSize(1)));
     }
@@ -276,7 +288,7 @@ class SaleControllerIntegrationTest {
     void shouldReturnNotFoundWhenCorrectingUnknownSale() throws Exception {
         mockMvc.perform(put("/api/v1/sales/{id}", 999999)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "10.00", 1L, "Vendedor 1")))
+                .content(salePayload("2026-03-01", "10.00", ana)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
     }
@@ -290,7 +302,7 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldCancelSaleKeepingItAvailable() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
 
         cancelSale(id, " Cliente desistiu ")
             .andExpect(status().isOk())
@@ -310,7 +322,7 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldRequireReasonToCancelSale() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
 
         cancelSale(id, " ")
             .andExpect(status().isBadRequest())
@@ -319,7 +331,7 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldRejectCancellingSaleTwice() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
         cancelSale(id, "Cliente desistiu").andExpect(status().isOk());
 
         cancelSale(id, "Outro motivo")
@@ -330,12 +342,12 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldRejectCorrectingCancelledSale() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
         cancelSale(id, "Cliente desistiu").andExpect(status().isOk());
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "20.00", 1L, "Vendedor 1")))
+                .content(salePayload("2026-03-01", "20.00", ana)))
             .andExpect(status().isConflict());
     }
 
@@ -346,8 +358,8 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldFilterSalesByStatus() throws Exception {
-        Long cancelled = saveSale("2026-03-01", "10.00", 1L).getId();
-        saveSale("2026-03-01", "20.00", 1L);
+        Long cancelled = saveSale("2026-03-01", "10.00", ana).getId();
+        saveSale("2026-03-01", "20.00", ana);
         cancelSale(cancelled, "Cliente desistiu").andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/sales").param("status", "CANCELLED"))
@@ -361,7 +373,7 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldCancelOnlyOnceWhenRequestsAreSimultaneous() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        Long id = saveSale("2026-03-01", "10.00", ana).getId();
         TransactionTemplate firstRequest = new TransactionTemplate(transactionManager);
 
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
@@ -393,14 +405,13 @@ class SaleControllerIntegrationTest {
             .andExpect(status().isOk());
     }
 
-    private String salePayload(String saleDate, String value, Long sellerId, String sellerName) {
+    private String salePayload(String saleDate, String value, Seller seller) {
         return """
-            {"saleDate": "%s", "value": %s, "sellerId": %d, "sellerName": "%s"}
-            """.formatted(saleDate, value, sellerId, sellerName);
+            {"saleDate": "%s", "value": %s, "sellerId": %d}
+            """.formatted(saleDate, value, seller.getId());
     }
 
-    private Sale saveSale(String saleDate, String value, Long sellerId) {
-        return saleRepository.save(
-            new Sale(LocalDate.parse(saleDate), new BigDecimal(value), sellerId, "Vendedor " + sellerId));
+    private Sale saveSale(String saleDate, String value, Seller seller) {
+        return saleRepository.save(new Sale(LocalDate.parse(saleDate), new BigDecimal(value), seller));
     }
 }

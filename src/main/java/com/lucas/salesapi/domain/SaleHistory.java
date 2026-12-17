@@ -69,8 +69,8 @@ public class SaleHistory {
         this.changedAt = Instant.now();
         this.previousSaleDate = sale.getSaleDate();
         this.previousValue = sale.getValue();
-        this.previousSellerId = sale.getSellerId();
-        this.previousSellerName = sale.getSellerName();
+        this.previousSellerId = sale.getSeller().getId();
+        this.previousSellerName = sale.getSeller().getName();
     }
 
     public SaleHistoryAction getAction() {

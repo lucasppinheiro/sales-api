@@ -4,11 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 
 public class SaleRequest {
 
@@ -27,11 +25,6 @@ public class SaleRequest {
     @Positive(message = "O id do vendedor deve ser maior que zero.")
     @Schema(example = "1")
     private Long sellerId;
-
-    @NotBlank(message = "O nome do vendedor deve ser informado.")
-    @Size(max = 120, message = "O nome do vendedor deve possuir no maximo 120 caracteres.")
-    @Schema(example = "Ana Ribeiro")
-    private String sellerName;
 
     public LocalDate getSaleDate() {
         return saleDate;
@@ -55,13 +48,5 @@ public class SaleRequest {
 
     public void setSellerId(Long sellerId) {
         this.sellerId = sellerId;
-    }
-
-    public String getSellerName() {
-        return sellerName;
-    }
-
-    public void setSellerName(String sellerName) {
-        this.sellerName = sellerName;
     }
 }
