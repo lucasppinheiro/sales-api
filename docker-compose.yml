@@ -21,6 +21,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/salesdb
       DB_USERNAME: sales_user
       DB_PASSWORD: sales_password
+      SPRING_PROFILES_ACTIVE: demo
     depends_on:
       postgres:
         condition: service_healthy
