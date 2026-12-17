@@ -12,5 +12,6 @@ public final class TestDatabase {
         jdbcTemplate.update("DELETE FROM sale_history");
         jdbcTemplate.update("DELETE FROM sales");
         jdbcTemplate.update("DELETE FROM sellers");
+        jdbcTemplate.update("DELETE FROM products");
     }
 }
