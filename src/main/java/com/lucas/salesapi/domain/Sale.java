@@ -39,6 +39,21 @@ public class Sale {
         this.sellerName = sellerName;
     }
 
+    public void correct(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+        this.saleDate = saleDate;
+        this.value = value;
+        this.sellerId = sellerId;
+        this.sellerName = sellerName;
+    }
+
+    public boolean hasSameData(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+        // compareTo ignora a escala: 10.0 e 10.00 são o mesmo valor.
+        return this.saleDate.equals(saleDate)
+            && this.value.compareTo(value) == 0
+            && this.sellerId.equals(sellerId)
+            && this.sellerName.equals(sellerName);
+    }
+
     public Long getId() {
         return id;
     }

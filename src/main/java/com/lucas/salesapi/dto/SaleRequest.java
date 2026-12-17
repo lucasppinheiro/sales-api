@@ -10,7 +10,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
-public class CreateSaleRequest {
+public class SaleRequest {
 
     @NotNull(message = "A data da venda deve ser informada.")
     @PastOrPresent(message = "A data da venda nao pode estar no futuro.")

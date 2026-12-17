@@ -1,6 +1,7 @@
 package com.lucas.salesapi.controller;
 
 import com.lucas.salesapi.domain.Sale;
+import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,8 +29,12 @@ class VendorControllerIntegrationTest {
     @Autowired
     private SaleRepository saleRepository;
 
+    @Autowired
+    private SaleHistoryRepository saleHistoryRepository;
+
     @BeforeEach
     void setUp() {
+        saleHistoryRepository.deleteAll();
         saleRepository.deleteAll();
     }
 

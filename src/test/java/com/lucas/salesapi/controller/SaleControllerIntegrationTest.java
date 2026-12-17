@@ -1,6 +1,7 @@
 package com.lucas.salesapi.controller;
 
 import com.lucas.salesapi.domain.Sale;
+import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,6 +19,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,8 +35,12 @@ class SaleControllerIntegrationTest {
     @Autowired
     private SaleRepository saleRepository;
 
+    @Autowired
+    private SaleHistoryRepository saleHistoryRepository;
+
     @BeforeEach
     void setUp() {
+        saleHistoryRepository.deleteAll();
         saleRepository.deleteAll();
     }
 
@@ -188,6 +194,92 @@ class SaleControllerIntegrationTest {
                 "page: A pagina deve ser maior ou igual a zero.",
                 "size: O tamanho da pagina deve estar entre 1 e 100."
             )));
+    }
+
+    @Test
+    void shouldCorrectSale() throws Exception {
+        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+
+        mockMvc.perform(put("/api/v1/sales/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(salePayload("2026-03-02", "15.50", 2L, " Marina ")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.saleDate").value("2026-03-02"))
+            .andExpect(jsonPath("$.value").value(15.50))
+            .andExpect(jsonPath("$.sellerId").value(2))
+            .andExpect(jsonPath("$.sellerName").value("Marina"));
+
+        mockMvc.perform(get("/api/v1/sales/{id}", id))
+            .andExpect(jsonPath("$.value").value(15.50));
+    }
+
+    @Test
+    void shouldKeepPreviousDataInHistoryWhenSaleIsCorrected() throws Exception {
+        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        correctSale(id, salePayload("2026-03-02", "15.50", 2L, "Marina"));
+        correctSale(id, salePayload("2026-03-02", "18.00", 2L, "Marina"));
+
+        mockMvc.perform(get("/api/v1/sales/{id}/history", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[*].action", contains("CORRECTION", "CORRECTION")))
+            .andExpect(jsonPath("$[0].changedAt").isNotEmpty())
+            .andExpect(jsonPath("$[0].previous.saleDate").value("2026-03-01"))
+            .andExpect(jsonPath("$[0].previous.value").value(10.00))
+            .andExpect(jsonPath("$[0].previous.sellerId").value(1))
+            .andExpect(jsonPath("$[0].previous.sellerName").value("Vendedor 1"))
+            .andExpect(jsonPath("$[1].previous.value").value(15.50));
+    }
+
+    @Test
+    void shouldNotRecordHistoryWhenCorrectionChangesNothing() throws Exception {
+        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+        correctSale(id, salePayload("2026-03-01", "10.0", 1L, "Vendedor 1"));
+
+        mockMvc.perform(get("/api/v1/sales/{id}/history", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void shouldRejectCorrectionWithInvalidData() throws Exception {
+        Long id = saveSale("2026-03-01", "10.00", 1L).getId();
+
+        mockMvc.perform(put("/api/v1/sales/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(salePayload("2026-03-01", "-1.00", 1L, "Vendedor 1")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.details", hasSize(1)));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenCorrectingUnknownSale() throws Exception {
+        mockMvc.perform(put("/api/v1/sales/{id}", 999999)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(salePayload("2026-03-01", "10.00", 1L, "Vendedor 1")))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
+    }
+
+    @Test
+    void shouldReturnNotFoundForHistoryOfUnknownSale() throws Exception {
+        mockMvc.perform(get("/api/v1/sales/{id}/history", 999999))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
+    }
+
+    private void correctSale(Long id, String payload) throws Exception {
+        mockMvc.perform(put("/api/v1/sales/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+            .andExpect(status().isOk());
+    }
+
+    private String salePayload(String saleDate, String value, Long sellerId, String sellerName) {
+        return """
+            {"saleDate": "%s", "value": %s, "sellerId": %d, "sellerName": "%s"}
+            """.formatted(saleDate, value, sellerId, sellerName);
     }
 
     private Sale saveSale(String saleDate, String value, Long sellerId) {
