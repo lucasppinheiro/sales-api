@@ -21,3 +21,20 @@ jobs:
           cache: maven
       - name: Build and test
         run: ./mvnw -B verify
+
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Start API and PostgreSQL
+        run: docker compose up --build --detach
+      - name: Wait for health check
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/actuator/health/readiness
+      - name: Check summary with demo data
+        run: |
+          curl --fail --silent --show-error "http://localhost:8080/api/v1/vendors/summary?startDate=2026-10-01&endDate=2026-12-15" | tee summary.json
+          test "$(jq length summary.json)" -eq 5
+      - name: Show application logs
+        if: always()
+        run: docker compose logs app
