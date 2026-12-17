@@ -14,6 +14,6 @@ public class OpenApiConfig {
             .info(new Info()
                 .title("Sales API")
                 .version("v1")
-                .description("API para registro de vendas e consolidação de desempenho por vendedor."));
+                .description("API para registro de vendas, com relatórios por vendedor e por produto."));
     }
 }
