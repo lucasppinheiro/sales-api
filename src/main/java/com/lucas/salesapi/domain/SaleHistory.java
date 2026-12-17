@@ -1,16 +1,23 @@
 package com.lucas.salesapi.domain;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -49,6 +56,11 @@ public class SaleHistory {
     @Column(name = "previous_seller_name", nullable = false, length = 120)
     private String previousSellerName;
 
+    @ElementCollection
+    @CollectionTable(name = "sale_history_items", joinColumns = @JoinColumn(name = "sale_history_id"))
+    @OrderBy("productId")
+    private List<SaleHistoryItem> previousItems = new ArrayList<>();
+
     protected SaleHistory() {
     }
 
@@ -71,6 +83,7 @@ public class SaleHistory {
         this.previousValue = sale.getValue();
         this.previousSellerId = sale.getSeller().getId();
         this.previousSellerName = sale.getSeller().getName();
+        sale.getItems().forEach(item -> this.previousItems.add(new SaleHistoryItem(item)));
     }
 
     public SaleHistoryAction getAction() {
@@ -99,5 +112,9 @@ public class SaleHistory {
 
     public String getPreviousSellerName() {
         return previousSellerName;
+    }
+
+    public List<SaleHistoryItem> getPreviousItems() {
+        return Collections.unmodifiableList(previousItems);
     }
 }

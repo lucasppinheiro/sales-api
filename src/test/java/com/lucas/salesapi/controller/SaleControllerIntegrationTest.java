@@ -1,20 +1,28 @@
 package com.lucas.salesapi.controller;
 
+import com.lucas.salesapi.domain.Product;
 import com.lucas.salesapi.domain.Sale;
 import com.lucas.salesapi.domain.Seller;
 import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.integration.TestDatabase;
+import com.lucas.salesapi.repository.ProductRepository;
 import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
 import com.lucas.salesapi.repository.SellerRepository;
 import com.lucas.salesapi.service.SaleService;
+import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.IntStream;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +66,9 @@ class SaleControllerIntegrationTest {
     private SellerRepository sellerRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
     private SaleService saleService;
 
     @Autowired
@@ -66,19 +77,26 @@ class SaleControllerIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     private Seller ana;
     private Seller marina;
+    private Product keyboard;
+    private Product mouse;
 
     @BeforeEach
     void setUp() {
         TestDatabase.clear(jdbcTemplate);
         ana = sellerRepository.save(new Seller("Ana"));
         marina = sellerRepository.save(new Seller("Marina"));
+        keyboard = productRepository.save(new Product("Teclado", new BigDecimal("249.90")));
+        mouse = productRepository.save(new Product("Mouse", new BigDecimal("99.90")));
     }
 
     @Test
     void shouldCreateSaleSuccessfully() throws Exception {
-        String payload = salePayload("2024-03-10", "1200.50", marina);
+        String payload = salePayload("2024-03-10", marina, item(keyboard, 2), item(mouse, 1));
 
         mockMvc.perform(post("/api/v1/sales")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -87,17 +105,91 @@ class SaleControllerIntegrationTest {
             .andExpect(header().string("Location", matchesPattern("/api/v1/sales/\\d+")))
             .andExpect(jsonPath("$.id").isNumber())
             .andExpect(jsonPath("$.saleDate").value("2024-03-10"))
-            .andExpect(jsonPath("$.value").value(1200.50))
+            .andExpect(jsonPath("$.value").value(599.70))
             .andExpect(jsonPath("$.sellerId").value(marina.getId()))
             .andExpect(jsonPath("$.sellerName").value("Marina"))
-            .andExpect(jsonPath("$.status").value("ACTIVE"));
+            .andExpect(jsonPath("$.status").value("ACTIVE"))
+            .andExpect(jsonPath("$.items[*].productName", contains("Teclado", "Mouse")))
+            .andExpect(jsonPath("$.items[*].quantity", contains(2, 1)))
+            .andExpect(jsonPath("$.items[*].unitPrice", contains(249.90, 99.90)))
+            .andExpect(jsonPath("$.items[*].subtotal", contains(499.80, 99.90)));
+    }
+
+    @Test
+    void shouldCalculateTotalEvenWhenRequestSendsValue() throws Exception {
+        String payload = """
+            {"saleDate": "2026-03-01", "sellerId": %d, "value": 1.00, "items": [%s]}
+            """.formatted(ana.getId(), item(keyboard, 1));
+
+        createSale(payload)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.value").value(249.90));
+    }
+
+    @Test
+    void shouldKeepPriceFromSaleDateWhenProductPriceChanges() throws Exception {
+        String location = createSale(salePayload("2026-03-01", ana, item(keyboard, 2)))
+            .andReturn().getResponse().getHeader("Location");
+        changePrice(keyboard, "500.00");
+
+        mockMvc.perform(get(location))
+            .andExpect(jsonPath("$.value").value(499.80))
+            .andExpect(jsonPath("$.items[0].unitPrice").value(249.90));
+    }
+
+    @Test
+    void shouldRejectSaleWithoutItems() throws Exception {
+        createSale(salePayload("2026-03-01", ana))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.details", contains("items: A venda deve ter de 1 a 100 itens.")));
+    }
+
+    @Test
+    void shouldRejectInvalidQuantities() throws Exception {
+        for (String quantity : List.of("0", "-1", "10000", "null")) {
+            createSale(salePayload("2026-03-01", ana,
+                "{\"productId\": %d, \"quantity\": %s}".formatted(keyboard.getId(), quantity)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details", contains("items[0].quantity: A quantidade deve estar entre 1 e 9999.")));
+        }
+        createSale(salePayload("2026-03-01", ana,
+            "{\"productId\": %d, \"quantity\": 2.5}".formatted(keyboard.getId())))
+            .andExpect(status().isBadRequest());
+        assertEquals(0, saleRepository.count());
+    }
+
+    @Test
+    void shouldAcceptLargestPossibleTotal() throws Exception {
+        String[] items = IntStream.range(0, 100)
+            .mapToObj(index -> productRepository.save(new Product("Produto " + index, new BigDecimal("9999999.99"))))
+            .map(product -> item(product, 9999))
+            .toArray(String[]::new);
+
+        createSale(salePayload("2026-03-01", ana, items)).andExpect(status().isCreated());
+
+        assertEquals(new BigDecimal("9998999990001.00"), saleRepository.findAll().getFirst().getValue());
+    }
+
+    @Test
+    void shouldRejectRepeatedProduct() throws Exception {
+        createSale(salePayload("2026-03-01", ana, item(keyboard, 1), item(keyboard, 2)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Produto repetido na venda: " + keyboard.getId()));
+    }
+
+    @Test
+    void shouldRejectSaleWithUnknownProduct() throws Exception {
+        createSale(salePayload("2026-03-01", ana, item(keyboard, 1), "{\"productId\": 999999, \"quantity\": 1}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Produto nao encontrado: 999999"));
+        assertEquals(0, saleRepository.count());
     }
 
     @Test
     void shouldRejectInvalidPayload() throws Exception {
         String payload = "{"
             + "\"saleDate\":\"2099-03-20\","
-            + "\"value\":0"
+            + "\"sellerId\":0"
             + "}";
 
         mockMvc.perform(post("/api/v1/sales")
@@ -109,7 +201,7 @@ class SaleControllerIntegrationTest {
 
     @Test
     void shouldReturnCreatedSaleFromLocationHeader() throws Exception {
-        String payload = salePayload("2024-03-10", "1200.50", marina);
+        String payload = salePayload("2024-03-10", marina, item(keyboard, 2), item(mouse, 1));
 
         String location = mockMvc.perform(post("/api/v1/sales")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -120,7 +212,7 @@ class SaleControllerIntegrationTest {
         mockMvc.perform(get(location))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.saleDate").value("2024-03-10"))
-            .andExpect(jsonPath("$.value").value(1200.50))
+            .andExpect(jsonPath("$.value").value(599.70))
             .andExpect(jsonPath("$.sellerId").value(marina.getId()))
             .andExpect(jsonPath("$.sellerName").value("Marina"));
     }
@@ -136,8 +228,8 @@ class SaleControllerIntegrationTest {
     @Test
     void shouldRejectSaleWithUnknownSeller() throws Exception {
         String payload = """
-            {"saleDate": "2026-03-01", "value": 10.00, "sellerId": 999999}
-            """;
+            {"saleDate": "2026-03-01", "sellerId": 999999, "items": [%s]}
+            """.formatted(item(keyboard, 1));
 
         mockMvc.perform(post("/api/v1/sales").contentType(MediaType.APPLICATION_JSON).content(payload))
             .andExpect(status().isBadRequest())
@@ -220,23 +312,23 @@ class SaleControllerIntegrationTest {
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-02", "15.50", marina)))
+                .content(salePayload("2026-03-02", marina, item(mouse, 2))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.saleDate").value("2026-03-02"))
-            .andExpect(jsonPath("$.value").value(15.50))
+            .andExpect(jsonPath("$.value").value(199.80))
             .andExpect(jsonPath("$.sellerId").value(marina.getId()))
             .andExpect(jsonPath("$.sellerName").value("Marina"));
 
         mockMvc.perform(get("/api/v1/sales/{id}", id))
-            .andExpect(jsonPath("$.value").value(15.50));
+            .andExpect(jsonPath("$.value").value(199.80));
     }
 
     @Test
     void shouldKeepPreviousDataInHistoryWhenSaleIsCorrected() throws Exception {
         Long id = saveSale("2026-03-01", "10.00", ana).getId();
-        correctSale(id, salePayload("2026-03-02", "15.50", marina));
-        correctSale(id, salePayload("2026-03-02", "18.00", marina));
+        correctSale(id, salePayload("2026-03-02", marina, item(mouse, 2)));
+        correctSale(id, salePayload("2026-03-02", marina, item(mouse, 3)));
 
         mockMvc.perform(get("/api/v1/sales/{id}/history", id))
             .andExpect(status().isOk())
@@ -247,13 +339,13 @@ class SaleControllerIntegrationTest {
             .andExpect(jsonPath("$[0].previous.value").value(10.00))
             .andExpect(jsonPath("$[0].previous.sellerId").value(ana.getId()))
             .andExpect(jsonPath("$[0].previous.sellerName").value("Ana"))
-            .andExpect(jsonPath("$[1].previous.value").value(15.50));
+            .andExpect(jsonPath("$[1].previous.value").value(199.80));
     }
 
     @Test
     void shouldKeepSellerNameFromThatTimeInHistory() throws Exception {
         Long id = saveSale("2026-03-01", "10.00", ana).getId();
-        correctSale(id, salePayload("2026-03-01", "15.50", ana));
+        correctSale(id, salePayload("2026-03-01", ana, item(mouse, 2)));
         ana.rename("Ana Ribeiro");
         sellerRepository.save(ana);
 
@@ -264,13 +356,87 @@ class SaleControllerIntegrationTest {
     }
 
     @Test
+    void shouldKeepOriginalPriceOfItemsAlreadyInSaleWhenCorrecting() throws Exception {
+        Long id = saveSale("2026-03-01", ana, Map.of(keyboard, 1)).getId();
+        changePrice(keyboard, "500.00");
+        changePrice(mouse, "120.00");
+
+        mockMvc.perform(put("/api/v1/sales/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(salePayload("2026-03-01", ana, item(keyboard, 2), item(mouse, 1))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[*].unitPrice", contains(249.90, 120.00)))
+            .andExpect(jsonPath("$.value").value(619.80));
+    }
+
+    @Test
+    void shouldReplaceItemsAndKeepPreviousOnesInHistory() throws Exception {
+        Long id = saveSale("2026-03-01", ana, Map.of(keyboard, 2)).getId();
+        correctSale(id, salePayload("2026-03-01", ana, item(mouse, 1)));
+
+        mockMvc.perform(get("/api/v1/sales/{id}", id))
+            .andExpect(jsonPath("$.items[*].productName", contains("Mouse")))
+            .andExpect(jsonPath("$.value").value(99.90));
+        mockMvc.perform(get("/api/v1/sales/{id}/history", id))
+            .andExpect(jsonPath("$[0].previous.value").value(499.80))
+            .andExpect(jsonPath("$[0].previous.items", hasSize(1)))
+            .andExpect(jsonPath("$[0].previous.items[0].productId").value(keyboard.getId()))
+            .andExpect(jsonPath("$[0].previous.items[0].productName").value("Teclado"))
+            .andExpect(jsonPath("$[0].previous.items[0].quantity").value(2))
+            .andExpect(jsonPath("$[0].previous.items[0].unitPrice").value(249.90))
+            .andExpect(jsonPath("$[0].previous.items[0].subtotal").value(499.80));
+    }
+
+    @Test
     void shouldNotRecordHistoryWhenCorrectionChangesNothing() throws Exception {
-        Long id = saveSale("2026-03-01", "10.00", ana).getId();
-        correctSale(id, salePayload("2026-03-01", "10.0", ana));
+        Long id = saveSale("2026-03-01", ana, Map.of(keyboard, 2, mouse, 1)).getId();
+        // Nem a ordem dos itens nem um novo preço no cadastro mudam a venda.
+        changePrice(keyboard, "500.00");
+        correctSale(id, salePayload("2026-03-01", ana, item(mouse, 1), item(keyboard, 2)));
+        correctSale(id, salePayload("2026-03-01", ana, item(keyboard, 2), item(mouse, 1)));
 
         mockMvc.perform(get("/api/v1/sales/{id}/history", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void shouldShowAndCorrectSaleRegisteredBeforeItemsExisted() throws Exception {
+        jdbcTemplate.update("INSERT INTO sales (sale_date, sale_value, seller_id) VALUES ('2026-03-01', 75.00, ?)",
+            ana.getId());
+        Long id = saleRepository.findAll().getFirst().getId();
+
+        mockMvc.perform(get("/api/v1/sales/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.value").value(75.00))
+            .andExpect(jsonPath("$.items", hasSize(0)));
+
+        correctSale(id, salePayload("2026-03-01", ana, item(mouse, 1)));
+
+        mockMvc.perform(get("/api/v1/sales/{id}", id)).andExpect(jsonPath("$.value").value(99.90));
+        mockMvc.perform(get("/api/v1/sales/{id}/history", id))
+            .andExpect(jsonPath("$[0].previous.value").value(75.00))
+            .andExpect(jsonPath("$[0].previous.items", hasSize(0)));
+    }
+
+    @Test
+    void shouldListSalesWithoutRunningQueriesForEachSale() throws Exception {
+        for (int day = 1; day <= 9; day++) {
+            Seller seller = sellerRepository.save(new Seller("Vendedor " + day));
+            Product product = productRepository.save(new Product("Produto " + day, BigDecimal.TEN));
+            saveSale("2026-03-0" + day, seller, Map.of(product, 1));
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        mockMvc.perform(get("/api/v1/sales"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content", hasSize(9)))
+            .andExpect(jsonPath("$.content[0].items[0].productName").value("Produto 9"));
+
+        // Uma consulta para as vendas e uma para cada relação: vendedores, itens e produtos.
+        assertEquals(4, statistics.getPrepareStatementCount());
     }
 
     @Test
@@ -279,7 +445,7 @@ class SaleControllerIntegrationTest {
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "-1.00", ana)))
+                .content(salePayload("2026-03-01", ana, item(mouse, 0))))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.details", hasSize(1)));
     }
@@ -288,7 +454,7 @@ class SaleControllerIntegrationTest {
     void shouldReturnNotFoundWhenCorrectingUnknownSale() throws Exception {
         mockMvc.perform(put("/api/v1/sales/{id}", 999999)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "10.00", ana)))
+                .content(salePayload("2026-03-01", ana, item(mouse, 1))))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.message").value("Venda nao encontrada: 999999"));
     }
@@ -347,7 +513,7 @@ class SaleControllerIntegrationTest {
 
         mockMvc.perform(put("/api/v1/sales/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(salePayload("2026-03-01", "20.00", ana)))
+                .content(salePayload("2026-03-01", ana, item(mouse, 1))))
             .andExpect(status().isConflict());
     }
 
@@ -405,13 +571,31 @@ class SaleControllerIntegrationTest {
             .andExpect(status().isOk());
     }
 
-    private String salePayload(String saleDate, String value, Seller seller) {
+    private ResultActions createSale(String payload) throws Exception {
+        return mockMvc.perform(post("/api/v1/sales").contentType(MediaType.APPLICATION_JSON).content(payload));
+    }
+
+    private void changePrice(Product product, String price) {
+        product.update(product.getName(), new BigDecimal(price));
+        productRepository.save(product);
+    }
+
+    private String salePayload(String saleDate, Seller seller, String... items) {
         return """
-            {"saleDate": "%s", "value": %s, "sellerId": %d}
-            """.formatted(saleDate, value, seller.getId());
+            {"saleDate": "%s", "sellerId": %d, "items": [%s]}
+            """.formatted(saleDate, seller.getId(), String.join(", ", items));
+    }
+
+    private String item(Product product, int quantity) {
+        return "{\"productId\": %d, \"quantity\": %d}".formatted(product.getId(), quantity);
     }
 
     private Sale saveSale(String saleDate, String value, Seller seller) {
-        return saleRepository.save(new Sale(LocalDate.parse(saleDate), new BigDecimal(value), seller));
+        Product product = productRepository.save(new Product("Produto de " + value, new BigDecimal(value)));
+        return saveSale(saleDate, seller, Map.of(product, 1));
+    }
+
+    private Sale saveSale(String saleDate, Seller seller, Map<Product, Integer> quantities) {
+        return saleRepository.save(new Sale(LocalDate.parse(saleDate), seller, quantities));
     }
 }

@@ -45,7 +45,8 @@ public class SaleController {
     }
 
     @PostMapping
-    @Operation(summary = "Registra uma venda")
+    @Operation(summary = "Registra uma venda",
+        description = "O total é calculado com o preço atual de cada produto, que fica guardado na venda.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Venda registrada com sucesso"),
         @ApiResponse(responseCode = "400", description = "Dados inválidos",
@@ -104,7 +105,8 @@ public class SaleController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Corrige uma venda",
-        description = "Substitui os dados da venda e guarda os anteriores no histórico.")
+        description = "Substitui os dados da venda e guarda os anteriores no histórico. "
+            + "Produtos que já estavam na venda mantêm o preço registrado.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Venda corrigida"),
         @ApiResponse(responseCode = "400", description = "Dados inválidos",

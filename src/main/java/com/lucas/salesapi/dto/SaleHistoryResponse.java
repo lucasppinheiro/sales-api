@@ -5,10 +5,12 @@ import com.lucas.salesapi.domain.SaleHistoryAction;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 public record SaleHistoryResponse(SaleHistoryAction action, String reason, Instant changedAt, PreviousSale previous) {
 
-    public record PreviousSale(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+    public record PreviousSale(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName,
+                               List<SaleItemResponse> items) {
     }
 
     public static SaleHistoryResponse fromEntity(SaleHistory history) {
@@ -20,7 +22,8 @@ public record SaleHistoryResponse(SaleHistoryAction action, String reason, Insta
                 history.getPreviousSaleDate(),
                 history.getPreviousValue(),
                 history.getPreviousSellerId(),
-                history.getPreviousSellerName()
+                history.getPreviousSellerName(),
+                history.getPreviousItems().stream().map(SaleItemResponse::fromEntity).toList()
             )
         );
     }

@@ -1,14 +1,17 @@
 package com.lucas.salesapi.controller;
 
+import com.lucas.salesapi.domain.Product;
 import com.lucas.salesapi.domain.Sale;
 import com.lucas.salesapi.domain.Seller;
 import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.integration.TestDatabase;
+import com.lucas.salesapi.repository.ProductRepository;
 import com.lucas.salesapi.repository.SaleRepository;
 import com.lucas.salesapi.repository.SellerRepository;
 import com.lucas.salesapi.service.SaleService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,9 @@ class VendorControllerIntegrationTest {
     private SaleRepository saleRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
     private SellerRepository sellerRepository;
 
     @Autowired
@@ -55,10 +61,10 @@ class VendorControllerIntegrationTest {
 
     @Test
     void shouldReturnVendorSummaryForGivenPeriod() throws Exception {
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 1), new BigDecimal("100.00"), lucas));
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("50.00"), lucas));
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("300.00"), marina));
-        saleRepository.save(new Sale(LocalDate.of(2026, 2, 28), new BigDecimal("999.99"), lucas));
+        saveSale(LocalDate.of(2026, 3, 1), "100.00", lucas);
+        saveSale(LocalDate.of(2026, 3, 2), "50.00", lucas);
+        saveSale(LocalDate.of(2026, 3, 2), "300.00", marina);
+        saveSale(LocalDate.of(2026, 2, 28), "999.99", lucas);
 
         mockMvc.perform(get("/api/v1/vendors/summary")
                 .param("startDate", "2026-03-01")
@@ -75,8 +81,8 @@ class VendorControllerIntegrationTest {
     @Test
     void shouldNotMixSellersWithSameName() throws Exception {
         Seller otherLucas = sellerRepository.save(new Seller("Lucas"));
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 1), new BigDecimal("100.00"), lucas));
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("50.00"), otherLucas));
+        saveSale(LocalDate.of(2026, 3, 1), "100.00", lucas);
+        saveSale(LocalDate.of(2026, 3, 2), "50.00", otherLucas);
 
         mockMvc.perform(get("/api/v1/vendors/summary")
                 .param("startDate", "2026-03-01")
@@ -91,9 +97,8 @@ class VendorControllerIntegrationTest {
 
     @Test
     void shouldIgnoreCancelledSales() throws Exception {
-        saleRepository.save(new Sale(LocalDate.of(2026, 3, 1), new BigDecimal("100.00"), lucas));
-        Sale cancelled = saleRepository.save(
-            new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("50.00"), lucas));
+        saveSale(LocalDate.of(2026, 3, 1), "100.00", lucas);
+        Sale cancelled = saveSale(LocalDate.of(2026, 3, 2), "50.00", lucas);
         saleService.cancelSale(cancelled.getId(), new CancelSaleRequest("Registro duplicado"));
 
         mockMvc.perform(get("/api/v1/vendors/summary")
@@ -113,5 +118,10 @@ class VendorControllerIntegrationTest {
                 .param("endDate", "2026-03-05"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("A data final deve ser maior ou igual a data inicial."));
+    }
+
+    private Sale saveSale(LocalDate saleDate, String value, Seller seller) {
+        Product product = productRepository.save(new Product("Produto de " + value, new BigDecimal(value)));
+        return saleRepository.save(new Sale(saleDate, seller, Map.of(product, 1)));
     }
 }
