@@ -1,8 +1,10 @@
 package com.lucas.salesapi.controller;
 
 import com.lucas.salesapi.domain.Sale;
+import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
+import com.lucas.salesapi.service.SaleService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,9 @@ class VendorControllerIntegrationTest {
 
     @Autowired
     private SaleHistoryRepository saleHistoryRepository;
+
+    @Autowired
+    private SaleService saleService;
 
     @BeforeEach
     void setUp() {
@@ -70,6 +75,23 @@ class VendorControllerIntegrationTest {
             .andExpect(jsonPath("$[0].sellerId").value(1))
             .andExpect(jsonPath("$[0].sellerName").value("Lucas Silva"))
             .andExpect(jsonPath("$[0].totalSales").value(150.00));
+    }
+
+    @Test
+    void shouldIgnoreCancelledSales() throws Exception {
+        saleRepository.save(new Sale(LocalDate.of(2026, 3, 1), new BigDecimal("100.00"), 1L, "Lucas"));
+        Sale cancelled = saleRepository.save(
+            new Sale(LocalDate.of(2026, 3, 2), new BigDecimal("50.00"), 1L, "Nome digitado errado"));
+        saleService.cancelSale(cancelled.getId(), new CancelSaleRequest("Registro duplicado"));
+
+        mockMvc.perform(get("/api/v1/vendors/summary")
+                .param("startDate", "2026-03-01")
+                .param("endDate", "2026-03-02"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].sellerName").value("Lucas"))
+            .andExpect(jsonPath("$[0].totalSales").value(100.00))
+            .andExpect(jsonPath("$[0].dailyAverageSales").value(50.00));
     }
 
     @Test

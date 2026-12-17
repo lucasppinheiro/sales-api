@@ -1,6 +1,7 @@
 package com.lucas.salesapi.dto;
 
 import com.lucas.salesapi.domain.Sale;
+import com.lucas.salesapi.domain.SaleStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -11,13 +12,16 @@ public class SaleResponse {
     private final BigDecimal value;
     private final Long sellerId;
     private final String sellerName;
+    private final SaleStatus status;
 
-    public SaleResponse(Long id, LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
+    public SaleResponse(Long id, LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName,
+                        SaleStatus status) {
         this.id = id;
         this.saleDate = saleDate;
         this.value = value;
         this.sellerId = sellerId;
         this.sellerName = sellerName;
+        this.status = status;
     }
 
     public static SaleResponse fromEntity(Sale sale) {
@@ -26,7 +30,8 @@ public class SaleResponse {
             sale.getSaleDate(),
             sale.getValue(),
             sale.getSellerId(),
-            sale.getSellerName()
+            sale.getSellerName(),
+            sale.getStatus()
         );
     }
 
@@ -48,5 +53,9 @@ public class SaleResponse {
 
     public String getSellerName() {
         return sellerName;
+    }
+
+    public SaleStatus getStatus() {
+        return status;
     }
 }

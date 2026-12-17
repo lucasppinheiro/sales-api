@@ -24,6 +24,9 @@ public final class SaleSpecifications {
             if (filter.sellerId() != null) {
                 conditions.add(builder.equal(sale.get("sellerId"), filter.sellerId()));
             }
+            if (filter.status() != null) {
+                conditions.add(builder.equal(sale.get("status"), filter.status()));
+            }
             return builder.and(conditions.toArray(Predicate[]::new));
         };
     }

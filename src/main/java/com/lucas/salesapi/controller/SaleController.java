@@ -1,5 +1,7 @@
 package com.lucas.salesapi.controller;
 
+import com.lucas.salesapi.domain.SaleStatus;
+import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.dto.PageResponse;
 import com.lucas.salesapi.dto.SaleFilter;
 import com.lucas.salesapi.dto.SaleHistoryResponse;
@@ -33,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/sales")
-@Tag(name = "Vendas", description = "Registro, consulta e correção de vendas")
+@Tag(name = "Vendas", description = "Registro, consulta, correção e cancelamento de vendas")
 public class SaleController {
 
     private final SaleService saleService;
@@ -75,6 +77,9 @@ public class SaleController {
         @RequestParam(required = false)
         @Parameter(example = "1")
         Long sellerId,
+        @RequestParam(required = false)
+        @Parameter(description = "Sem este filtro, a lista inclui também as canceladas")
+        SaleStatus status,
         @RequestParam(defaultValue = "0")
         @Min(value = 0, message = "A pagina deve ser maior ou igual a zero.")
         int page,
@@ -83,7 +88,7 @@ public class SaleController {
         @Max(value = 100, message = "O tamanho da pagina deve estar entre 1 e 100.")
         int size
     ) {
-        return saleService.listSales(new SaleFilter(startDate, endDate, sellerId), page, size);
+        return saleService.listSales(new SaleFilter(startDate, endDate, sellerId, status), page, size);
     }
 
     @GetMapping("/{id}")
@@ -105,11 +110,30 @@ public class SaleController {
         @ApiResponse(responseCode = "400", description = "Dados inválidos",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
         @ApiResponse(responseCode = "404", description = "Venda não encontrada",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Venda já cancelada",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     })
     public SaleResponse correctSale(@Parameter(example = "1") @PathVariable Long id,
                                     @Valid @RequestBody SaleRequest request) {
         return saleService.correctSale(id, request);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @Operation(summary = "Cancela uma venda",
+        description = "A venda continua disponível para consulta, mas sai do resumo por vendedor.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Venda cancelada"),
+        @ApiResponse(responseCode = "400", description = "Motivo não informado",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Venda não encontrada",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Venda já cancelada",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    })
+    public SaleResponse cancelSale(@Parameter(example = "1") @PathVariable Long id,
+                                   @Valid @RequestBody CancelSaleRequest request) {
+        return saleService.cancelSale(id, request);
     }
 
     @GetMapping("/{id}/history")

@@ -1,5 +1,6 @@
 package com.lucas.salesapi.domain;
 
 public enum SaleHistoryAction {
-    CORRECTION
+    CORRECTION,
+    CANCELLATION
 }

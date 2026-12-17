@@ -4,10 +4,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "sales")
@@ -29,6 +33,11 @@ public class Sale {
     @Column(name = "seller_name", nullable = false, length = 120)
     private String sellerName;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "status", nullable = false, length = 20)
+    private SaleStatus status = SaleStatus.ACTIVE;
+
     protected Sale() {
     }
 
@@ -44,6 +53,14 @@ public class Sale {
         this.value = value;
         this.sellerId = sellerId;
         this.sellerName = sellerName;
+    }
+
+    public void cancel() {
+        this.status = SaleStatus.CANCELLED;
+    }
+
+    public boolean isCancelled() {
+        return status == SaleStatus.CANCELLED;
     }
 
     public boolean hasSameData(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
@@ -72,5 +89,9 @@ public class Sale {
 
     public String getSellerName() {
         return sellerName;
+    }
+
+    public SaleStatus getStatus() {
+        return status;
     }
 }

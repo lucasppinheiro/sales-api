@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
-public record SaleHistoryResponse(SaleHistoryAction action, Instant changedAt, PreviousSale previous) {
+public record SaleHistoryResponse(SaleHistoryAction action, String reason, Instant changedAt, PreviousSale previous) {
 
     public record PreviousSale(LocalDate saleDate, BigDecimal value, Long sellerId, String sellerName) {
     }
@@ -14,6 +14,7 @@ public record SaleHistoryResponse(SaleHistoryAction action, Instant changedAt, P
     public static SaleHistoryResponse fromEntity(SaleHistory history) {
         return new SaleHistoryResponse(
             history.getAction(),
+            history.getReason(),
             history.getChangedAt(),
             new PreviousSale(
                 history.getPreviousSaleDate(),

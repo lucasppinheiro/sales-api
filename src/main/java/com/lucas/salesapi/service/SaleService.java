@@ -2,12 +2,13 @@ package com.lucas.salesapi.service;
 
 import com.lucas.salesapi.domain.Sale;
 import com.lucas.salesapi.domain.SaleHistory;
-import com.lucas.salesapi.domain.SaleHistoryAction;
+import com.lucas.salesapi.dto.CancelSaleRequest;
 import com.lucas.salesapi.dto.PageResponse;
 import com.lucas.salesapi.dto.SaleFilter;
 import com.lucas.salesapi.dto.SaleHistoryResponse;
 import com.lucas.salesapi.dto.SaleRequest;
 import com.lucas.salesapi.dto.SaleResponse;
+import com.lucas.salesapi.exception.ConflictException;
 import com.lucas.salesapi.exception.ResourceNotFoundException;
 import com.lucas.salesapi.repository.SaleHistoryRepository;
 import com.lucas.salesapi.repository.SaleRepository;
@@ -47,14 +48,22 @@ public class SaleService {
 
     @Transactional
     public SaleResponse correctSale(Long id, SaleRequest request) {
-        Sale sale = findSale(id);
+        Sale sale = findSaleToChange(id);
         String sellerName = request.getSellerName().trim();
 
         // Repetir a mesma correção não muda nada nem cria outro registro no histórico.
         if (!sale.hasSameData(request.getSaleDate(), request.getValue(), request.getSellerId(), sellerName)) {
-            saleHistoryRepository.save(new SaleHistory(sale, SaleHistoryAction.CORRECTION));
+            saleHistoryRepository.save(SaleHistory.beforeCorrection(sale));
             sale.correct(request.getSaleDate(), request.getValue(), request.getSellerId(), sellerName);
         }
+        return SaleResponse.fromEntity(sale);
+    }
+
+    @Transactional
+    public SaleResponse cancelSale(Long id, CancelSaleRequest request) {
+        Sale sale = findSaleToChange(id);
+        saleHistoryRepository.save(SaleHistory.beforeCancellation(sale, request.reason().trim()));
+        sale.cancel();
         return SaleResponse.fromEntity(sale);
     }
 
@@ -81,8 +90,19 @@ public class SaleService {
         return SaleResponse.fromEntity(findSale(id));
     }
 
+    private Sale findSaleToChange(Long id) {
+        Sale sale = saleRepository.findByIdForUpdate(id).orElseThrow(() -> saleNotFound(id));
+        if (sale.isCancelled()) {
+            throw new ConflictException("A venda " + id + " esta cancelada e nao pode ser alterada.");
+        }
+        return sale;
+    }
+
     private Sale findSale(Long id) {
-        return saleRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Venda nao encontrada: " + id));
+        return saleRepository.findById(id).orElseThrow(() -> saleNotFound(id));
+    }
+
+    private ResourceNotFoundException saleNotFound(Long id) {
+        return new ResourceNotFoundException("Venda nao encontrada: " + id);
     }
 }

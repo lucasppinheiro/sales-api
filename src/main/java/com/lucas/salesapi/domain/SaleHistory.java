@@ -31,6 +31,9 @@ public class SaleHistory {
     @Column(name = "action", nullable = false, length = 20)
     private SaleHistoryAction action;
 
+    @Column(name = "reason")
+    private String reason;
+
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
@@ -49,10 +52,20 @@ public class SaleHistory {
     protected SaleHistory() {
     }
 
-    /** Copia os dados atuais da venda; deve ser criado antes de alterá-la. */
-    public SaleHistory(Sale sale, SaleHistoryAction action) {
+    /** Deve ser chamado antes de alterar a venda, pois copia os dados atuais dela. */
+    public static SaleHistory beforeCorrection(Sale sale) {
+        return new SaleHistory(sale, SaleHistoryAction.CORRECTION, null);
+    }
+
+    /** Deve ser chamado antes de alterar a venda, pois copia os dados atuais dela. */
+    public static SaleHistory beforeCancellation(Sale sale, String reason) {
+        return new SaleHistory(sale, SaleHistoryAction.CANCELLATION, reason);
+    }
+
+    private SaleHistory(Sale sale, SaleHistoryAction action, String reason) {
         this.saleId = sale.getId();
         this.action = action;
+        this.reason = reason;
         this.changedAt = Instant.now();
         this.previousSaleDate = sale.getSaleDate();
         this.previousValue = sale.getValue();
@@ -62,6 +75,10 @@ public class SaleHistory {
 
     public SaleHistoryAction getAction() {
         return action;
+    }
+
+    public String getReason() {
+        return reason;
     }
 
     public Instant getChangedAt() {
