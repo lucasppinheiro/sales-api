@@ -4,9 +4,9 @@
 
 Quanto cada vendedor vendeu em um período, e qual foi a média por dia? A Sales API registra, corrige e cancela vendas sem perder o histórico, e responde a essa pergunta com uma única consulta.
 
-**[Abrir a demo no Swagger](https://sales-api-p2u8.onrender.com/swagger-ui/index.html)** · [Ver um resumo pronto](https://sales-api-p2u8.onrender.com/api/v1/vendors/summary?startDate=2026-10-01&endDate=2026-12-15)
+**[Abrir a demo no Swagger](https://sales-api-production-70b4e5a1.up.railway.app/swagger-ui/index.html)** · [Ver um resumo pronto](https://sales-api-production-70b4e5a1.up.railway.app/api/v1/vendors/summary?startDate=2026-10-01&endDate=2026-12-15)
 
-> A demo usa hospedagem gratuita, que desliga após um tempo sem acesso. A primeira abertura pode levar cerca de um minuto; depois disso, responde normalmente. Todos os dados são fictícios.
+> A demo usa hospedagem gratuita, que desliga após um tempo sem acesso. A primeira abertura pode levar alguns segundos; depois disso, responde normalmente. Se ela não abrir, use o [endereço reserva](https://sales-api-p2u8.onrender.com/swagger-ui/index.html), que demora cerca de um minuto. Todos os dados são fictícios.
 
 ![Documentação da API no Swagger UI, com os endpoints de vendas e de vendedores](docs/swagger-ui.png)
 
