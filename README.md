@@ -1,93 +1,128 @@
 # Sales API
 
-API REST para registro de vendas e consolidação do desempenho de vendedores em um período. O projeto foi evoluído para uma base de portfólio com Java 21, Spring Boot 4, PostgreSQL, Flyway, Docker, OpenAPI e CI.
+[![CI](https://github.com/lucasppinheiro/sales-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lucasppinheiro/sales-api/actions/workflows/ci.yml)
 
-## Stack
+Quanto cada vendedor vendeu em um período, e qual foi a média por dia? A Sales API registra as vendas e responde a essa pergunta com uma única consulta, sem planilhas nem somas manuais.
 
-- Java 21 e Spring Boot 4.2
-- Spring Web, Validation, Data JPA e Actuator
-- PostgreSQL 16 e Flyway
-- OpenAPI 3 / Swagger UI
-- JUnit, MockMvc, Mockito, Testcontainers e JaCoCo
-- Docker Compose e GitHub Actions
+**[Abrir a demo no Swagger](https://sales-api-p2u8.onrender.com/swagger-ui/index.html)** · [Ver um resumo pronto](https://sales-api-p2u8.onrender.com/api/v1/vendors/summary?startDate=2026-10-01&endDate=2026-12-15)
 
-## Endpoints
+> A demo usa hospedagem gratuita, que desliga após um tempo sem acesso. A primeira abertura pode levar alguns minutos; depois disso, responde normalmente. Todos os dados são fictícios.
+
+![Documentação da API no Swagger UI, com os endpoints de vendas e de vendedores](docs/swagger-ui.png)
+
+## O que a API faz
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | `POST` | `/api/v1/sales` | Registra uma venda |
 | `GET` | `/api/v1/sales/{id}` | Consulta uma venda |
-| `GET` | `/api/v1/vendors/summary?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` | Consolida vendas por vendedor |
+| `GET` | `/api/v1/vendors/summary?startDate=AAAA-MM-DD&endDate=AAAA-MM-DD` | Resume as vendas por vendedor |
 | `GET` | `/actuator/health` | Verifica a saúde da aplicação |
 
-## Demo online
+Exemplo de item do resumo:
 
-- Swagger UI: <https://sales-api-p2u8.onrender.com/swagger-ui/index.html>
-- Health check: <https://sales-api-p2u8.onrender.com/actuator/health>
+```json
+{
+  "sellerId": 3,
+  "sellerName": "Carla Souza Lima",
+  "totalSales": 18545.50,
+  "dailyAverageSales": 244.02
+}
+```
+
+### Regras de negócio
+
+- A data da venda é obrigatória e não pode estar no futuro.
+- O valor deve ser positivo, com no máximo duas casas decimais.
+- O vendedor precisa de identificador e de nome com até 120 caracteres.
+- O resumo agrupa pelo identificador do vendedor e exibe o nome da última venda registrada.
+- A média diária considera todos os dias do período, inclusive os sem venda.
+- A data final do resumo não pode ser anterior à inicial.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    cliente([Cliente HTTP]) --> controller
+    subgraph api [Sales API]
+        controller[Controllers<br/>validação e HTTP] --> service[Services<br/>regras de negócio]
+        service --> repository[Repository<br/>Spring Data JPA]
+        erros[Tratamento de erros<br/>resposta padronizada] -.-> controller
+        flyway[Flyway<br/>migrações]
+    end
+    repository --> banco[(PostgreSQL)]
+    flyway --> banco
+```
+
+**Tecnologias:** Java 21, Spring Boot 4.2, Spring Data JPA, PostgreSQL 16, Flyway, Docker, OpenAPI, JUnit, Mockito, Testcontainers, JaCoCo e GitHub Actions.
+
+### Decisões técnicas
+
+| Decisão | Motivo |
+| --- | --- |
+| `BigDecimal` e `NUMERIC(15,2)` para valores | Evita os erros de arredondamento de `double` em dinheiro |
+| Soma e agrupamento feitos no banco | A API não precisa carregar todas as vendas do período na memória |
+| Agrupar pelo identificador, não pelo nome | Uma correção no nome não divide o vendedor em duas linhas |
+| Flyway cria as tabelas e o Hibernate apenas valida | Toda mudança no banco fica versionada e pode ser revisada |
+| Testes em H2 e também em PostgreSQL | O H2 dá retorno rápido; o PostgreSQL confirma o comportamento no banco real |
+| Cache de classes (CDS) na imagem Docker | Com a compilação rápida da JVM, reduziu o início de cerca de 17 s para 5 s em um teste local com um núcleo de CPU |
 
 ## Executar com Docker
 
-O Docker Compose inicia a API e um PostgreSQL configurado para desenvolvimento local.
+Requer somente o Docker. O comando inicia a API e um PostgreSQL já preenchido com vendas fictícias:
 
 ```bash
 docker compose up --build
 ```
 
-Quando os serviços estiverem prontos:
+Depois, abra <http://localhost:8080/swagger-ui/index.html>. Para experimentar pelo terminal:
 
-- Swagger UI: <http://localhost:8080/swagger-ui/index.html>
-- OpenAPI JSON: <http://localhost:8080/v3/api-docs>
-- Health check: <http://localhost:8080/actuator/health>
+```bash
+curl "http://localhost:8080/api/v1/vendors/summary?startDate=2026-10-01&endDate=2026-12-15"
+```
 
-Para encerrar, execute `docker compose down`. Use `docker compose down -v` somente se desejar apagar os dados locais do PostgreSQL.
+```bash
+curl -X POST http://localhost:8080/api/v1/sales \
+  -H "Content-Type: application/json" \
+  -d '{"saleDate":"2026-12-10","value":1200.50,"sellerId":1,"sellerName":"Ana Ribeiro"}'
+```
 
-## Executar com Maven
+Para encerrar, execute `docker compose down`. Acrescente `-v` somente se quiser apagar também os dados locais.
 
-Requer Java 21 e um PostgreSQL acessível. As configurações podem ser fornecidas por variáveis de ambiente:
+<details>
+<summary>Executar com Maven</summary>
 
-| Variável | Padrão local |
-| --- | --- |
-| `DB_URL` | `jdbc:postgresql://localhost:5432/salesdb` |
-| `DB_USERNAME` | `sales_user` |
-| `DB_PASSWORD` | `sales_password` |
+Requer Java 21 e um PostgreSQL acessível:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-No Windows:
+No Windows, use `.\mvnw.cmd spring-boot:run`.
 
-```powershell
-.\mvnw.cmd spring-boot:run
-```
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/salesdb` | Endereço do banco |
+| `DB_USERNAME` | `sales_user` | Usuário do banco |
+| `DB_PASSWORD` | `sales_password` | Senha do banco |
+| `SPRING_PROFILES_ACTIVE` | vazio | `demo` carrega vendas fictícias se a tabela estiver vazia |
 
-O Flyway cria automaticamente a tabela `sales` na inicialização. Em testes, o perfil `test` usa H2 em memória e aplica as mesmas migrações; com Docker disponível, os testes dos endpoints também rodam em um PostgreSQL 16 criado pelo Testcontainers.
+</details>
 
-## Exemplos de uso
-
-```bash
-curl -X POST http://localhost:8080/api/v1/sales \
-  -H "Content-Type: application/json" \
-  -d '{"saleDate":"2026-03-10","value":1200.50,"sellerId":10,"sellerName":"Lucas Silva"}'
-```
-
-```bash
-curl "http://localhost:8080/api/v1/vendors/summary?startDate=2026-03-01&endDate=2026-03-31"
-```
-
-## Testes e qualidade
+## Testes
 
 ```bash
 ./mvnw verify
 ```
 
-O comando executa testes unitários e de integração, valida as migrações Flyway e gera o relatório JaCoCo em `target/site/jacoco/index.html`. O workflow em `.github/workflows/ci.yml` executa essa validação em todo push e pull request.
+O comando executa os testes unitários e de integração e gera o relatório de cobertura em `target/site/jacoco/index.html`. Os testes em PostgreSQL usam Testcontainers e são ignorados quando não há Docker.
 
-## Regras de negócio
+A cada push, o GitHub Actions executa todos os testes, inclusive os de PostgreSQL. Ele também sobe a aplicação com Docker Compose e confere se o resumo responde com os dados de demonstração.
 
-- Data obrigatória e não futura.
-- Valor obrigatório, positivo e com no máximo duas casas decimais.
-- Identificador e nome de vendedor obrigatórios; nome com no máximo 120 caracteres.
-- O resumo agrupa as vendas pelo identificador do vendedor e exibe o nome da última venda registrada.
-- A data final do relatório não pode ser anterior à data inicial.
-- A média diária considera todos os dias do intervalo, inclusive os sem venda.
+## Limitações e próximos passos
+
+A API ainda não tem autenticação, por isso a demo aceita registros de qualquer visitante. Os próximos passos planejados são:
+
+- listar vendas com filtros e paginação;
+- corrigir e cancelar vendas mantendo o histórico;
+- separar vendedores, produtos e itens da venda em tabelas próprias.
